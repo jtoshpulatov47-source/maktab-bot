@@ -55,7 +55,8 @@ async def check_channel_sub(user_id: int) -> bool:
             return True
         return False
     except Exception:
-        return True
+        # Xatolik bo'lganda ham majburiy obuna so'rovini chiqaradi
+        return False
 
 def get_sub_keyboard():
     buttons = [
@@ -161,7 +162,7 @@ async def check_sub_callback(callback: CallbackQuery, state: FSMContext):
         await state.set_state(VoteState.waiting_for_fullname)
         await callback.message.answer("Iltimos, <b>Ism va Familiyangizni</b> kiriting:\n<i>(Masalan: Javohir Toshpo'latov)</i>", parse_mode="HTML")
     else:
-        await callback.answer("❌ Siz hali kanalga obuna bo'lmadingiz!", show_alert=True)
+        await callback.answer("❌ Siz hali kanalga obuna bo'lmadingiz! Avval kanalga a'zo bo'ling.", show_alert=True)
 
 @dp.message(VoteState.waiting_for_fullname)
 async def process_fullname(message: types.Message, state: FSMContext):
