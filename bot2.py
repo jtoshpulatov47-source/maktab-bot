@@ -15,7 +15,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID", "") 
-CHANNEL_USERNAME = "@uchunuqta_1"
+CHANNEL_USERNAME = "@uchnuqta_1"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
