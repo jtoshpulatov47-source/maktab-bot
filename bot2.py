@@ -100,7 +100,7 @@ def get_admin_inline_keyboard():
 
 def get_results_text():
     total_votes = len(votes_db)
-    text = "Sizningcha, eng mahoratli va talabchan o'qituvchi kim?\n\n📊 **Joriy ovoz berish natijalari:**\n\n"
+    text = "Sizningcha, eng mahoratli va talabchan o'qituvchi kim?\n\n📊 <b>Joriy ovoz berish natijalari:</b>\n\n"
     counts = {c: 0 for c in candidates}
     for item in votes_db.values():
         cand = item.get("candidate")
@@ -110,9 +110,9 @@ def get_results_text():
     for cand in candidates:
         cnt = counts[cand]
         pct = (cnt / total_votes * 100) if total_votes > 0 else 0
-        text += f"🔹 **{cand}**: {cnt} ta ovoz ({pct:.1f}%)\n"
+        text += f"🔹 <b>{cand}</b>: {cnt} ta ovoz ({pct:.1f}%)\n"
         
-    text += f"\n👥 **Jami ovoz berganlar:** {total_votes} kishi"
+    text += f"\n👥 <b>Jami ovoz berganlar:</b> {total_votes} kishi"
     return text
 
 @dp.message(CommandStart())
@@ -121,8 +121,9 @@ async def start_handler(message: types.Message, state: FSMContext):
     all_users.add(message.from_user.id)
     await message.answer(
         "Sizningcha, eng mahoratli va talabchan o'qituvchi kim?\n\n"
-        "Ovoz berish uchun quyidagi menyudan **🗳 Ovoz berish** tugmasini bosing:",
-        reply_markup=get_main_keyboard(message.from_user.id)
+        "Ovoz berish uchun quyidagi menyudan <b>🗳 Ovoz berish</b> tugmasini bosing:",
+        reply_markup=get_main_keyboard(message.from_user.id),
+        parse_mode="HTML"
     )
 
 @dp.message(F.text == "🗳 Ovoz berish")
@@ -134,19 +135,20 @@ async def start_voting(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
     if user_id in votes_db:
         cand = votes_db[user_id]["candidate"]
-        await message.answer(f"⚠️ Siz allaqachon **{cand}** uchun ovoz bergansiz!", parse_mode="Markdown", reply_markup=get_main_keyboard(message.from_user.id))
+        await message.answer(f"⚠️ Siz allaqachon <b>{cand}</b> uchun ovoz bergansiz!", parse_mode="HTML", reply_markup=get_main_keyboard(message.from_user.id))
         return
 
     is_subscribed = await check_channel_sub(user_id)
     if not is_subscribed:
         await message.answer(
-            f"⚠️ Ovoz berishdan oldin **{CHANNEL_USERNAME}** kanalimizga obuna bo'lishingiz kerak!",
-            reply_markup=get_sub_keyboard()
+            f"⚠️ Ovoz berishdan oldin <b>{CHANNEL_USERNAME}</b> kanalimizga obuna bo'lishingiz kerak!",
+            reply_markup=get_sub_keyboard(),
+            parse_mode="HTML"
         )
         return
 
     await state.set_state(VoteState.waiting_for_fullname)
-    await message.answer("Iltimos, **Ism va Familiyangizni** kiriting:\n*(Masalan: Javohir Toshpo'latov)*", parse_mode="Markdown")
+    await message.answer("Iltimos, <b>Ism va Familiyangizni</b> kiriting:\n<i>(Masalan: Javohir Toshpo'latov)</i>", parse_mode="HTML")
 
 @dp.callback_query(F.data == "check_subscription")
 async def check_sub_callback(callback: CallbackQuery, state: FSMContext):
@@ -157,15 +159,15 @@ async def check_sub_callback(callback: CallbackQuery, state: FSMContext):
         await callback.answer("✅ Obuna tasdiqlandi!", show_alert=True)
         await callback.message.delete()
         await state.set_state(VoteState.waiting_for_fullname)
-        await callback.message.answer("Iltimos, **Ism va Familiyangizni** kiriting:\n*(Masalan: Javohir Toshpo'latov)*", parse_mode="Markdown")
+        await callback.message.answer("Iltimos, <b>Ism va Familiyangizni</b> kiriting:\n<i>(Masalan: Javohir Toshpo'latov)</i>", parse_mode="HTML")
     else:
-        await callback.answer(" hali kanalga obuna bo'lmadingiz!", show_alert=True)
+        await callback.answer("❌ Siz hali kanalga obuna bo'lmadingiz!", show_alert=True)
 
 @dp.message(VoteState.waiting_for_fullname)
 async def process_fullname(message: types.Message, state: FSMContext):
     await state.update_data(fullname=message.text)
     await state.set_state(VoteState.waiting_for_birthyear)
-    await message.answer("Rahmat! Endi **tug'ilgan yilingizni** kiriting:\n*(Masalan: 1999)*", parse_mode="Markdown")
+    await message.answer("Rahmat! Endi <b>tug'ilgan yilingizni</b> kiriting:\n<i>(Masalan: 1999)</i>", parse_mode="HTML")
 
 @dp.message(VoteState.waiting_for_birthyear)
 async def process_birthyear(message: types.Message, state: FSMContext):
@@ -192,7 +194,7 @@ async def handle_vote_finish(callback: CallbackQuery, state: FSMContext):
     
     await state.clear()
     await callback.answer("✅ Ovozingiz qabul qilindi!", show_alert=False)
-    await callback.message.answer(f"✅ Ovozingiz qabul qilindi!\n\n{get_results_text()}", parse_mode="Markdown", reply_markup=get_main_keyboard(user_id))
+    await callback.message.answer(f"✅ Ovozingiz qabul qilindi!\n\n{get_results_text()}", parse_mode="HTML", reply_markup=get_main_keyboard(user_id))
 
 @dp.message(F.text == "📞 Bog'lanish")
 async def contact_info(message: types.Message):
@@ -200,11 +202,11 @@ async def contact_info(message: types.Message):
         [InlineKeyboardButton(text="✍️ Bot orqali xabar yozish", callback_data="send_feedback")]
     ])
     await message.answer(
-        "📞 **Tashkilotchi bilan bog'lanish:**\n\n"
-        "📱 Telefondagi raqam: **+998993449930**\n\n"
+        "📞 <b>Tashkilotchi bilan bog'lanish:</b>\n\n"
+        "📱 Telefondagi raqam: <b>+998993449930</b>\n\n"
         "Agar bot orqali xabar yubormoqchi bo'lsangiz, quyidagi tugmani bosing:",
         reply_markup=kb,
-        parse_mode="Markdown"
+        parse_mode="HTML"
     )
 
 @dp.callback_query(F.data == "send_feedback")
@@ -216,9 +218,9 @@ async def ask_feedback(callback: CallbackQuery, state: FSMContext):
 @dp.message(FeedbackState.waiting_for_message)
 async def forward_feedback_to_admin(message: types.Message, state: FSMContext):
     if ADMIN_ID:
-        sender_info = f"📩 **Yangi xabar!**\n👤 Kimdan: {message.from_user.full_name} (@{message.from_user.username or 'yoq'})\nID: `{message.from_user.id}`\n\nMatn:\n{message.text}"
+        sender_info = f"📩 <b>Yangi xabar!</b>\n👤 Kimdan: {message.from_user.full_name} (@{message.from_user.username or 'yoq'})\nID: <code>{message.from_user.id}</code>\n\nMatn:\n{message.text}"
         try:
-            await bot.send_message(chat_id=ADMIN_ID, text=sender_info, parse_mode="Markdown")
+            await bot.send_message(chat_id=ADMIN_ID, text=sender_info, parse_mode="HTML")
             await message.answer("✅ Xabaringiz adminga muvaffaqiyatli yuborildi!", reply_markup=get_main_keyboard(message.from_user.id))
         except Exception:
             await message.answer("✅ Xabaringiz qabul qilindi.", reply_markup=get_main_keyboard(message.from_user.id))
@@ -228,19 +230,19 @@ async def forward_feedback_to_admin(message: types.Message, state: FSMContext):
 
 @dp.message(F.text == "📊 Natijalarni ko'rish")
 async def show_results_msg(message: types.Message):
-    await message.answer(get_results_text(), parse_mode="Markdown", reply_markup=get_main_keyboard(message.from_user.id))
+    await message.answer(get_results_text(), parse_mode="HTML", reply_markup=get_main_keyboard(message.from_user.id))
 
 @dp.message(F.text == "ℹ️ Qoidalar")
 async def show_rules(message: types.Message):
     rules = (
-        "ℹ️ **So'rovnoma qoidalari va shartlari:**\n\n"
-        f"1. **Majburiy obuna:** Ovoz berish jarayonida ishtirok etish uchun avval {CHANNEL_USERNAME} kanaliga obuna bo'lish shart.\n"
-        "2. **Bir martalik ovoz:** Har bir foydalanuvchi tizimda faqat bir marotaba ovoz berish huquqiga ega. Ikki marta ovoz berishga urinish bloklanadi.\n"
-        "3. **To'g'ri ma'lumot:** Ro'yxatdan o'tishda Ism-familiya hamda tug'ilgan yil aniq va haqiqiy kiritilishi talab etiladi.\n"
-        "4. **Odob-axloq qoidalari:** Bot yoki admin bilan bog'lanish bo'limida haqoratli va nomaqbul so'zlar ishlatish taqiqlanadi.\n"
-        "5. **Shaffoflik:** Yakuniy natijalar va ovoz berganlarning shaxsiy ma'lumotlari xolis hisoblanib, ma'muriyat tomonidan nazorat qilinadi."
+        "ℹ️ <b>So'rovnoma qoidalari va shartlari:</b>\n\n"
+        "1. <b>Majburiy obuna:</b> Ovoz berish jarayonida ishtirok etish uchun avval <b>@uchunuqta_1</b> kanaliga obuna bo'lish shart.\n\n"
+        "2. <b>Bir martalik ovoz:</b> Har bir foydalanuvchi tizimda faqat bir marotaba ovoz berish huquqiga ega.\n\n"
+        "3. <b>To'g'ri ma'lumot:</b> Ro'yxatdan o'tishda Ism-familiya hamda tug'ilgan yil aniq kiritilishi talab etiladi.\n\n"
+        "4. <b>Odob-axloq qoidalari:</b> Admin bilan bog'lanish bo'limida haqoratli va nomaqbul so'zlar ishlatish taqiqlanadi.\n\n"
+        "5. <b>Shaffoflik:</b> Natijalar va ovoz berganlarning ma'lumotlari xolis hisoblanadi."
     )
-    await message.answer(rules, parse_mode="Markdown", reply_markup=get_main_keyboard(message.from_user.id))
+    await message.answer(rules, parse_mode="HTML", reply_markup=get_main_keyboard(message.from_user.id))
 
 @dp.message(F.text == "👤 Mening ovozim")
 async def show_my_vote(message: types.Message):
@@ -248,7 +250,7 @@ async def show_my_vote(message: types.Message):
     if user_id in votes_db:
         cand = votes_db[user_id]["candidate"]
         info = votes_db[user_id]
-        await message.answer(f"✅ Siz **{cand}** uchun ovoz bergansiz.\n👤 Kiritilgan ism: {info['name']}\n📅 Tug'ilgan yil: {info['birth_year']}", parse_mode="Markdown", reply_markup=get_main_keyboard(user_id))
+        await message.answer(f"✅ Siz <b>{cand}</b> uchun ovoz bergansiz.\n👤 Kiritilgan ism: {info['name']}\n📅 Tug'ilgan yil: {info['birth_year']}", parse_mode="HTML", reply_markup=get_main_keyboard(user_id))
     else:
         await message.answer("❌ Siz hali ovoz bermagansiz.", reply_markup=get_main_keyboard(user_id))
 
@@ -257,7 +259,7 @@ async def admin_panel(message: types.Message):
     if str(message.from_user.id) != str(ADMIN_ID):
         await message.answer("⚠️ Boshqaruv paneli faqat admin uchun.")
         return
-    await message.answer("⚙️ **Admin Boshqaruv Paneli:**", reply_markup=get_admin_inline_keyboard(), parse_mode="Markdown")
+    await message.answer("⚙️ <b>Admin Boshqaruv Paneli:</b>", reply_markup=get_admin_inline_keyboard(), parse_mode="HTML")
 
 @dp.callback_query(F.data == "admin_download_excel")
 async def download_excel(callback: CallbackQuery):
@@ -320,7 +322,7 @@ async def process_broadcast(message: types.Message, state: FSMContext):
 @dp.callback_query(F.data == "show_results")
 async def handle_show_results(callback: CallbackQuery):
     await callback.answer()
-    await callback.message.answer(get_results_text(), parse_mode="Markdown")
+    await callback.message.answer(get_results_text(), parse_mode="HTML")
 
 async def handle_ping(request):
     return web.Response(text="Bot runs perfectly!")
