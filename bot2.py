@@ -24,7 +24,7 @@ votes_db = {}
 
 candidates = [
     "Boltayeva Gulruh", "Radjabova Dinora", "Istamova Sitora", 
-    "Fazliddinova Nazokat", "Shodiyev Azizbek", "Rasulov Hamro", 
+    "Javohir Toshpoʻlatov", "Fazliddinova Nazokat", "Shodiyev Azizbek", "Rasulov Hamro", 
     "Olimova Ruxshona", "Saidov Jamol", "Moʻminova Dildora", 
     "Poʻlatova Maftuna", "Temirova Gulhayo", "Toʻxtamurodov Lazizbek", 
     "Qudratov Najmiddin", "Abdullayeva Nargiza", "Aliyeva Mohinabonu", 
