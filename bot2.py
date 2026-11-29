@@ -4,7 +4,7 @@ import io
 import pandas as pd
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
-from aiogram.filters import CommandStart, Command
+from aiogram.filters import CommandStart
 from aiogram.types import (
     InlineKeyboardMarkup, InlineKeyboardButton, 
     ReplyKeyboardMarkup, KeyboardButton, CallbackQuery, BufferedInputFile
@@ -15,33 +15,28 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID", "") 
-CHANNEL_USERNAME = "@uchunuqta_1"  # Majburiy kanal username
+CHANNEL_USERNAME = "@uchunuqta_1"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 
-# Ma'lumotlar ombori
-votes_db = {}  # {user_id: {"name": str, "birth_year": str, "candidate": str, "username": str}}
+votes_db = {} 
 
-# Rasmga moslangan haqiqiy nomzodlar ro'yxati
 candidates = [
-    "Boltayeva Gulruh",
-    "Radjabova Dinora",
-    "Istamova Sitora",
-    "Fazliddinova Nazokat",
-    "Toshpo'latov Javohir",
-    "Shodiyev Azizbek",
-    "Rasulov Hamro",
-    "Olimova Ruxshona",
-    "Saidov Jamol",
-    "Zohirova Nigina",
-    "Shodiyeva Orzigul"
+    "Boltayeva Gulruh", "Radjabova Dinora", "Istamova Sitora", 
+    "Fazliddinova Nazokat", "Shodiyev Azizbek", "Rasulov Hamro", 
+    "Olimova Ruxshona", "Saidov Jamol", "Moʻminova Dildora", 
+    "Poʻlatova Maftuna", "Temirova Gulhayo", "Toʻxtamurodov Lazizbek", 
+    "Qudratov Najmiddin", "Abdullayeva Nargiza", "Aliyeva Mohinabonu", 
+    "Hikmatova Feruza", "Nizomova Mehriniso", "Kamolov Asliddin", 
+    "Qudratova Nigora", "Jalilova Mashhura", "Moʻminova Dilnoza", 
+    "Nurmatov Azizbek", "Saʼdullayeva Sabina", "Tosheva Nilufar", 
+    "Neʼmatova Surayyo", "Zohirova Nigina", "Shodiyeva Orzigul"
 ]
 
 poll_active = True
 all_users = set()
 
-# --- FSM (Bosqichlar) ---
 class VoteState(StatesGroup):
     waiting_for_fullname = State()
     waiting_for_birthyear = State()
@@ -53,7 +48,6 @@ class FeedbackState(StatesGroup):
 class BroadcastState(StatesGroup):
     waiting_for_message = State()
 
-# --- KANALGA A'ZOLIKNI TEKSHIRISH ---
 async def check_channel_sub(user_id: int) -> bool:
     try:
         member = await bot.get_chat_member(chat_id=CHANNEL_USERNAME, user_id=user_id)
@@ -70,8 +64,6 @@ def get_sub_keyboard():
     ]
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-# --- KLAVIATURA TUGMALARI ---
-
 def get_main_keyboard(user_id: int):
     keyboard = [
         [KeyboardButton(text="🗳 Ovoz berish"), KeyboardButton(text="📊 Natijalarni ko'rish")],
@@ -84,7 +76,6 @@ def get_main_keyboard(user_id: int):
 
 def get_poll_inline_keyboard():
     buttons = []
-    # Ovozlar sonini nomzod yonida ko'rsatish
     counts = {c: 0 for c in candidates}
     for item in votes_db.values():
         cand = item.get("candidate")
@@ -123,8 +114,6 @@ def get_results_text():
         
     text += f"\n👥 **Jami ovoz berganlar:** {total_votes} kishi"
     return text
-
-# --- HANDLERLAR ---
 
 @dp.message(CommandStart())
 async def start_handler(message: types.Message, state: FSMContext):
@@ -170,7 +159,7 @@ async def check_sub_callback(callback: CallbackQuery, state: FSMContext):
         await state.set_state(VoteState.waiting_for_fullname)
         await callback.message.answer("Iltimos, **Ism va Familiyangizni** kiriting:\n*(Masalan: Javohir Toshpo'latov)*", parse_mode="Markdown")
     else:
-        await callback.answer("❌ Siz hali kanalga obuna bo'lmadingiz!", show_alert=True)
+        await callback.answer(" hali kanalga obuna bo'lmadingiz!", show_alert=True)
 
 @dp.message(VoteState.waiting_for_fullname)
 async def process_fullname(message: types.Message, state: FSMContext):
@@ -205,10 +194,8 @@ async def handle_vote_finish(callback: CallbackQuery, state: FSMContext):
     await callback.answer("✅ Ovozingiz qabul qilindi!", show_alert=False)
     await callback.message.answer(f"✅ Ovozingiz qabul qilindi!\n\n{get_results_text()}", parse_mode="Markdown", reply_markup=get_main_keyboard(user_id))
 
-# --- BOG'LANISH BOʻLIMI ---
-
 @dp.message(F.text == "📞 Bog'lanish")
-async def contact_info(message: types.Message, state: FSMContext):
+async def contact_info(message: types.Message):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✍️ Bot orqali xabar yozish", callback_data="send_feedback")]
     ])
@@ -239,8 +226,6 @@ async def forward_feedback_to_admin(message: types.Message, state: FSMContext):
         await message.answer("✅ Xabaringiz qabul qilindi.", reply_markup=get_main_keyboard(message.from_user.id))
     await state.clear()
 
-# --- UMUMIY TUGMALAR ---
-
 @dp.message(F.text == "📊 Natijalarni ko'rish")
 async def show_results_msg(message: types.Message):
     await message.answer(get_results_text(), parse_mode="Markdown", reply_markup=get_main_keyboard(message.from_user.id))
@@ -248,10 +233,12 @@ async def show_results_msg(message: types.Message):
 @dp.message(F.text == "ℹ️ Qoidalar")
 async def show_rules(message: types.Message):
     rules = (
-        "ℹ️ **So'rovnoma qoidalari:**\n\n"
-        f"1. Ovoz berishdan oldin {CHANNEL_USERNAME} kanaliga obuna bo'lish shart.\n"
-        "2. Har bir foydalanuvchi faqat 1 marta ovoz bera oladi.\n"
-        "3. Ism-familiya va tug'ilgan yil to'g'ri kiritilishi kerak."
+        "ℹ️ **So'rovnoma qoidalari va shartlari:**\n\n"
+        f"1. **Majburiy obuna:** Ovoz berish jarayonida ishtirok etish uchun avval {CHANNEL_USERNAME} kanaliga obuna bo'lish shart.\n"
+        "2. **Bir martalik ovoz:** Har bir foydalanuvchi tizimda faqat bir marotaba ovoz berish huquqiga ega. Ikki marta ovoz berishga urinish bloklanadi.\n"
+        "3. **To'g'ri ma'lumot:** Ro'yxatdan o'tishda Ism-familiya hamda tug'ilgan yil aniq va haqiqiy kiritilishi talab etiladi.\n"
+        "4. **Odob-axloq qoidalari:** Bot yoki admin bilan bog'lanish bo'limida haqoratli va nomaqbul so'zlar ishlatish taqiqlanadi.\n"
+        "5. **Shaffoflik:** Yakuniy natijalar va ovoz berganlarning shaxsiy ma'lumotlari xolis hisoblanib, ma'muriyat tomonidan nazorat qilinadi."
     )
     await message.answer(rules, parse_mode="Markdown", reply_markup=get_main_keyboard(message.from_user.id))
 
@@ -264,8 +251,6 @@ async def show_my_vote(message: types.Message):
         await message.answer(f"✅ Siz **{cand}** uchun ovoz bergansiz.\n👤 Kiritilgan ism: {info['name']}\n📅 Tug'ilgan yil: {info['birth_year']}", parse_mode="Markdown", reply_markup=get_main_keyboard(user_id))
     else:
         await message.answer("❌ Siz hali ovoz bermagansiz.", reply_markup=get_main_keyboard(user_id))
-
-# --- ADMIN PANEL ---
 
 @dp.message(F.text == "👑 Admin Panel")
 async def admin_panel(message: types.Message):
@@ -336,8 +321,6 @@ async def process_broadcast(message: types.Message, state: FSMContext):
 async def handle_show_results(callback: CallbackQuery):
     await callback.answer()
     await callback.message.answer(get_results_text(), parse_mode="Markdown")
-
-# --- RENDER WEB SERVER ---
 
 async def handle_ping(request):
     return web.Response(text="Bot runs perfectly!")
