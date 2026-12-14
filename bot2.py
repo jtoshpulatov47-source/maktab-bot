@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import asyncio
@@ -22,10 +23,8 @@ TIME_LIMIT_SECONDS = 3600  # 1 soat = 3600 soniya
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 
-# Faol test taymerlarini saqlash
 active_timers = {}
 
-# Savol tartib raqamiga ko'ra ballni aniqlash (1-indeksdan boshlab)
 def get_question_points(q_num: int) -> float:
     if 1 <= q_num <= 4:
         return 2.0
@@ -35,41 +34,17 @@ def get_question_points(q_num: int) -> float:
         return 3.0
     return 2.0
 
-# Qolgan vaqtni formatlash
 def format_remaining_time(end_time: float) -> str:
     rem = max(0, int(end_time - time.time()))
     mins = rem // 60
     secs = rem % 60
     return f"{mins} daq {secs:02d} son"
 
-# Ma'lumotlar bazasini yuklash va saqlash
 def load_data():
     if not os.path.exists(DATA_FILE):
         default_data = {
             "users": {},
-            "questions": {
-                "5": [
-                    {
-                        "q": "Namuna (5-sinf): So'z turkumlari nechta?",
-                        "options": ["A) 10 ta", "B) 12 ta", "C) 8 ta", "D) 6 ta"],
-                        "answer": "B"
-                    }
-                ],
-                "6": [
-                    {
-                        "q": "Namuna (6-sinf): Fe'l nisbatlari nechta?",
-                        "options": ["A) 4 ta", "B) 5 ta", "C) 3 ta", "D) 6 ta"],
-                        "answer": "B"
-                    }
-                ],
-                "7": [
-                    {
-                        "q": "Namuna (7-sinf): Ravish ma'no turlariga ko'ra nechaga bo'linadi?",
-                        "options": ["A) 6 ga", "B) 7 ga", "C) 8 ga", "D) 5 ga"],
-                        "answer": "A"
-                    }
-                ]
-            },
+            "questions": {"5": [], "6": [], "7": []},
             "results": []
         }
         save_data(default_data)
@@ -103,7 +78,10 @@ class AdminAddQuestion(StatesGroup):
     waiting_for_opt_d = State()
     waiting_for_correct = State()
 
-# Kanalga obunani tekshirish
+class AdminBulkAdd(StatesGroup):
+    waiting_for_grade = State()
+    waiting_for_bulk_text = State()
+
 async def check_sub(user_id: int) -> bool:
     try:
         member = await bot.get_chat_member(chat_id=CHANNEL_USERNAME, user_id=user_id)
@@ -131,7 +109,42 @@ def cancel_user_timer(user_id: int):
     if task and not task.done():
         task.cancel()
 
-# /start buyrug'i
+# Ommaviy matnni savollarga ajratuvchi funksiya
+def parse_bulk_questions(raw_text: str):
+    blocks = re.split(r'\n\s*\n', raw_text.strip())
+    parsed = []
+    for block in blocks:
+        lines = [line.strip() for line in block.strip().splitlines() if line.strip()]
+        if len(lines) < 6:
+            continue
+        
+        q_lines = []
+        opts = {}
+        ans = None
+        
+        for line in lines:
+            opt_match = re.match(r'^([A-Da-d])[\)\.\:]\s*(.+)$', line)
+            ans_match = re.match(r'^(?:Javob|To\'g\'ri javob|To‘g‘ri javob|Answer)\s*[:\-]\s*([A-Da-d])$', line, re.IGNORECASE)
+            
+            if ans_match:
+                ans = ans_match.group(1).upper()
+            elif opt_match and not ans:
+                letter = opt_match.group(1).upper()
+                opts[letter] = f"{letter}) {opt_match.group(2).strip()}"
+            else:
+                if not opts:
+                    q_lines.append(line)
+                    
+        if q_lines and len(opts) == 4 and ans in ["A", "B", "C", "D"]:
+            q_text = " ".join(q_lines)
+            q_text = re.sub(r'^\d+[\.\)]\s*', '', q_text)
+            parsed.append({
+                "q": q_text,
+                "options": [opts["A"], opts["B"], opts["C"], opts["D"]],
+                "answer": ans
+            })
+    return parsed
+
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
     cancel_user_timer(message.from_user.id)
@@ -172,7 +185,6 @@ async def callback_check_sub(callback: CallbackQuery, state: FSMContext):
     else:
         await callback.answer("❌ Siz hali kanalga obuna bo'lmadingiz!", show_alert=True)
 
-# Ro'yxatdan o'tish
 @dp.message(RegState.waiting_for_name)
 async def reg_name(message: types.Message, state: FSMContext):
     await state.update_data(name=message.text.strip())
@@ -205,7 +217,6 @@ async def reg_grade(callback: CallbackQuery, state: FSMContext):
         parse_mode="HTML"
     )
 
-# Test boshlash
 @dp.message(F.text == "📝 Test yechish (CHSB)")
 async def choose_test_grade(message: types.Message):
     if not await check_sub(message.from_user.id):
@@ -224,7 +235,6 @@ async def choose_test_grade(message: types.Message):
         parse_mode="HTML"
     )
 
-# Testni yakunlash va tahlil chiqarish funksiyasi (vaqt tugaganda ham, savollar tugaganda ham ishlaydi)
 async def finish_quiz(chat_id: int, user_id: int, state: FSMContext, time_expired: bool = False):
     cancel_user_timer(user_id)
     data = await state.get_data()
@@ -240,7 +250,6 @@ async def finish_quiz(chat_id: int, user_id: int, state: FSMContext, time_expire
     questions = db["questions"][grade]
     total_q = len(questions)
 
-    # Agar vaqt tugagan bo'lsa, javob berilmay qolgan savollarni xatolar ro'yxatiga qo'shish
     if time_expired and idx < total_q:
         for rem_idx in range(idx, total_q):
             q_item = questions[rem_idx]
@@ -294,7 +303,6 @@ async def finish_quiz(chat_id: int, user_id: int, state: FSMContext, time_expire
 
     await bot.send_message(chat_id=chat_id, text=report, reply_markup=get_main_kb(user_id), parse_mode="HTML")
 
-# 1 soatlik taymer fon vazifasi
 async def quiz_timer_watcher(chat_id: int, user_id: int, state: FSMContext, end_time: float):
     try:
         delay = max(0, end_time - time.time())
@@ -384,7 +392,6 @@ async def process_answer(callback: CallbackQuery, state: FSMContext):
     user_id = callback.from_user.id
     chat_id = callback.message.chat.id
 
-    # Vaqt tugagan-tugamaganini tekshirish
     if time.time() >= end_time:
         await callback.answer("⏰ Vaqt tugadi!", show_alert=True)
         try:
@@ -441,7 +448,6 @@ async def process_answer(callback: CallbackQuery, state: FSMContext):
     else:
         await finish_quiz(chat_id, user_id, state, time_expired=False)
 
-# Profil va natijalar
 @dp.message(F.text == "👤 Profilim")
 async def my_profile(message: types.Message):
     uid = str(message.from_user.id)
@@ -487,7 +493,8 @@ async def admin_panel(message: types.Message):
     if str(message.from_user.id) != str(ADMIN_ID):
         return
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Yangi savol qo'shish", callback_data="adm_add_q")],
+        [InlineKeyboardButton(text="📥 Ommaviy savol qo'shish (hammasini birdan)", callback_data="adm_bulk_q")],
+        [InlineKeyboardButton(text="➕ Bitta savol qo'shish", callback_data="adm_add_q")],
         [InlineKeyboardButton(text="🗑 Sinf savollarini tozalash", callback_data="adm_clear_q")],
         [InlineKeyboardButton(text="📋 O'quvchilar natijalari", callback_data="adm_view_res")]
     ])
@@ -495,11 +502,72 @@ async def admin_panel(message: types.Message):
     await message.answer(
         f"⚙️ <b>Admin Boshqaruv Paneli</b>\n\n"
         f"👥 Ro'yxatdan o'tgan o'quvchilar: <b>{len(db['users'])} ta</b>\n"
-        f"❓ Bazadagi jami savollar: <b>{total_q} ta</b>",
+        f"❓ Bazadagi jami savollar: <b>{total_q} ta</b>\n"
+        f"• 5-sinf: {len(db['questions'].get('5', []))} ta | "
+        f"6-sinf: {len(db['questions'].get('6', []))} ta | "
+        f"7-sinf: {len(db['questions'].get('7', []))} ta",
         reply_markup=kb,
         parse_mode="HTML"
     )
 
+# Ommaviy savol qo'shish
+@dp.callback_query(F.data == "adm_bulk_q")
+async def adm_bulk_start(callback: CallbackQuery, state: FSMContext):
+    if str(callback.from_user.id) != str(ADMIN_ID):
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="5-sinf", callback_data="bulk_g_5"),
+            InlineKeyboardButton(text="6-sinf", callback_data="bulk_g_6"),
+            InlineKeyboardButton(text="7-sinf", callback_data="bulk_g_7")
+        ]
+    ])
+    await state.set_state(AdminBulkAdd.waiting_for_grade)
+    await callback.message.answer("Qaysi sinfga savollarni ommaviy qo'shmoqchisiz?", reply_markup=kb)
+    await callback.answer()
+
+@dp.callback_query(AdminBulkAdd.waiting_for_grade, F.data.startswith("bulk_g_"))
+async def adm_bulk_grade(callback: CallbackQuery, state: FSMContext):
+    grade = callback.data.replace("bulk_g_", "")
+    await state.update_data(grade=grade)
+    await state.set_state(AdminBulkAdd.waiting_for_bulk_text)
+    sample = (
+        f"<b>{grade}-sinf</b> uchun barcha savollarni bitta xabarda yuboring (har bir savol orasida bitta bo'sh qator qoldiring).\n\n"
+        f"<b>Namuna format:</b>\n"
+        f"<code>1. Savol matni...\n"
+        f"A) variant 1\n"
+        f"B) variant 2\n"
+        f"C) variant 3\n"
+        f"D) variant 4\n"
+        f"Javob: B</code>"
+    )
+    await callback.message.answer(sample, parse_mode="HTML")
+    await callback.answer()
+
+@dp.message(AdminBulkAdd.waiting_for_bulk_text)
+async def adm_bulk_receive(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    grade = data["grade"]
+    parsed_questions = parse_bulk_questions(message.text)
+    
+    if not parsed_questions:
+        await message.answer(
+            "❌ Savollarni ajratib bo'lmadi. Iltimos, har bir savolda A), B), C), D) variantlari va oxirida <code>Javob: X</code> qatori borligiga hamda savollar orasida bo'sh qator qoldirilganiga ishonch hosil qilib qayta yuboring.",
+            parse_mode="HTML"
+        )
+        return
+        
+    db["questions"].setdefault(grade, []).extend(parsed_questions)
+    save_data(db)
+    await state.clear()
+    await message.answer(
+        f"✅ <b>{len(parsed_questions)} ta savol</b> muvaffaqiyatli qo'shildi!\n"
+        f"📚 <b>{grade}-sinf</b> bazasidagi jami savollar soni: <b>{len(db['questions'][grade])} ta</b>.",
+        reply_markup=get_main_kb(message.from_user.id),
+        parse_mode="HTML"
+    )
+
+# Bitta savol qo'shish
 @dp.callback_query(F.data == "adm_add_q")
 async def adm_add_start(callback: CallbackQuery, state: FSMContext):
     if str(callback.from_user.id) != str(ADMIN_ID):
@@ -629,7 +697,6 @@ async def adm_view_results(callback: CallbackQuery):
     await callback.message.answer(text, parse_mode="HTML")
     await callback.answer()
 
-# Render uchun web server
 async def handle_ping(request):
     return web.Response(text="CHSB Bot is active!")
 
